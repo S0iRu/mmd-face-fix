@@ -24,9 +24,16 @@ namespace S0iRu.MMDFaceFix
             public float Tried;
             public string AvatarName;
             public string Path;
+            public bool WasOverridden;
         }
 
+        private const string SizePath = "m_BlendShapeWeights.Array.size";
+
         private static readonly List<Entry> Entries = new List<Entry>();
+
+        // Whether the array size of each renderer was already a prefab override before the preview touched it.
+        private static readonly Dictionary<SkinnedMeshRenderer, bool> SizeWasOverridden =
+            new Dictionary<SkinnedMeshRenderer, bool>();
         private static MMDFaceFix _previewing;
         private static bool _savingScene;
 
@@ -48,10 +55,7 @@ namespace S0iRu.MMDFaceFix
             {
                 if (Entries.Count == 0) return;
                 _savingScene = true;
-                foreach (var entry in Entries)
-                {
-                    if (entry.Renderer != null) entry.Renderer.SetBlendShapeWeight(entry.Index, entry.Original);
-                }
+                RestoreOriginals();
             };
             EditorSceneManager.sceneSaved += scene =>
             {
@@ -81,13 +85,58 @@ namespace S0iRu.MMDFaceFix
             _previewing = null;
             if (Entries.Count == 0) return;
 
+            RestoreOriginals();
+            Entries.Clear();
+            SizeWasOverridden.Clear();
+            SceneView.RepaintAll();
+        }
+
+        /// <summary>
+        /// Puts the original values back. On a prefab instance, a weight that was not an override before the preview
+        /// has its override reverted too, so trying a value leaves no override behind.
+        /// </summary>
+        private static void RestoreOriginals()
+        {
             foreach (var entry in Entries)
             {
-                if (entry.Renderer != null) entry.Renderer.SetBlendShapeWeight(entry.Index, entry.Original);
+                if (entry.Renderer == null) continue;
+                entry.Renderer.SetBlendShapeWeight(entry.Index, entry.Original);
+                if (!entry.WasOverridden) RevertOverride(entry.Renderer, WeightPath(entry.Index));
             }
 
-            Entries.Clear();
-            SceneView.RepaintAll();
+            foreach (var pair in SizeWasOverridden)
+            {
+                if (pair.Key != null && !pair.Value) RevertOverride(pair.Key, SizePath);
+            }
+        }
+
+        private static string WeightPath(int index)
+        {
+            return "m_BlendShapeWeights.Array.data[" + index + "]";
+        }
+
+        private static bool IsOverridden(SkinnedMeshRenderer renderer, string propertyPath)
+        {
+            // Outside a prefab instance there is nothing to revert.
+            if (!PrefabUtility.IsPartOfPrefabInstance(renderer)) return true;
+            using (var serialized = new SerializedObject(renderer))
+            {
+                var property = serialized.FindProperty(propertyPath);
+                return property == null || property.prefabOverride;
+            }
+        }
+
+        private static void RevertOverride(SkinnedMeshRenderer renderer, string propertyPath)
+        {
+            if (!PrefabUtility.IsPartOfPrefabInstance(renderer)) return;
+            using (var serialized = new SerializedObject(renderer))
+            {
+                var property = serialized.FindProperty(propertyPath);
+                if (property != null && property.prefabOverride)
+                {
+                    PrefabUtility.RevertPropertyOverride(property, InteractionMode.AutomatedAction);
+                }
+            }
         }
 
         public static void Set(SkinnedMeshRenderer renderer, int index, float value)
@@ -97,6 +146,11 @@ namespace S0iRu.MMDFaceFix
             var entry = Entries.Find(e => e.Renderer == renderer && e.Index == index);
             if (entry == null)
             {
+                if (!SizeWasOverridden.ContainsKey(renderer))
+                {
+                    SizeWasOverridden[renderer] = IsOverridden(renderer, SizePath);
+                }
+
                 var descriptor = renderer.GetComponentInParent<VRCAvatarDescriptor>(true);
                 entry = new Entry
                 {
@@ -106,7 +160,8 @@ namespace S0iRu.MMDFaceFix
                     AvatarName = descriptor != null ? descriptor.gameObject.name : null,
                     Path = descriptor != null
                         ? AnimationUtility.CalculateTransformPath(renderer.transform, descriptor.transform)
-                        : null
+                        : null,
+                    WasOverridden = IsOverridden(renderer, WeightPath(index))
                 };
                 Entries.Add(entry);
             }
