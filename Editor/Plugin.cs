@@ -25,6 +25,9 @@ namespace S0iRu.MMDFaceFix
 
         private static void Apply(BuildContext ctx)
         {
+            // A copy made while an MMD blend shape is being tried in the inspector carries the tried value.
+            TryWeights.RestoreOnCopy(ctx.AvatarRootObject);
+
             var components = ctx.AvatarRootObject.GetComponentsInChildren<MMDFaceFix>(true);
             if (components.Length == 0) return;
 

@@ -15,6 +15,7 @@
     "precompiledReferences": [
         "System.Collections.Immutable.dll",
         "VRCSDKBase.dll",
+        "VRCSDKBase-Editor.dll",
         "VRCSDK3A.dll"
     ],
     "autoReferenced": false,

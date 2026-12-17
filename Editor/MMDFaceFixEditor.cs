@@ -40,6 +40,12 @@ namespace S0iRu.MMDFaceFix
             _rules = serializedObject.FindProperty(nameof(MMDFaceFix.rules));
         }
 
+        private void OnDisable()
+        {
+            // Leaving the inspector (selecting something else) ends the try.
+            TryWeights.RestoreAll();
+        }
+
         public override void OnInspectorGUI()
         {
             serializedObject.Update();
@@ -62,6 +68,15 @@ namespace S0iRu.MMDFaceFix
             else if (mesh == null)
             {
                 EditorGUILayout.HelpBox("対象のレンダラーにメッシュがありません。", MessageType.Warning);
+            }
+
+            if (TryWeights.IsActive)
+            {
+                using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox))
+                {
+                    GUILayout.Label("MMD シェイプキーを試し中（選択を外すと元に戻ります）", EditorStyles.wordWrappedMiniLabel);
+                    if (GUILayout.Button("試した値を元に戻す", GUILayout.Width(130f))) TryWeights.RestoreAll();
+                }
             }
 
             if (serializedObject.isEditingMultipleObjects)
@@ -180,8 +195,8 @@ namespace S0iRu.MMDFaceFix
 
                 // MMD blend shapes
                 EditorGUILayout.Space(2);
-                EditorGUILayout.LabelField(new GUIContent("MMD シェイプキー（ここに補正を足す）",
-                    "これらのキーに補正を足します。補正はキーの値に比例してかかります（50 なら半分、100 で目標どおり）。"),
+                EditorGUILayout.LabelField(new GUIContent("MMD シェイプキー",
+                    "これらのキーに補正を足します。補正はキーの値に比例してかかります（50 なら半分、100 で目標どおり）。\n右のスライダーで一時的に動かして、シーンビューで試せます。"),
                     EditorStyles.boldLabel);
 
                 int? removeMmd = null;
@@ -193,7 +208,7 @@ namespace S0iRu.MMDFaceFix
                         if (GUILayout.Button(new GUIContent("×", "削除"), GUILayout.Width(SmallButtonWidth))) removeMmd = j;
                         element.stringValue = EditorGUILayout.TextField(element.stringValue);
                         DrawSide(renderer, mesh, element.stringValue);
-                        DrawCurrentValue(renderer, mesh, element.stringValue);
+                        DrawTrySlider(renderer, mesh, element.stringValue);
                     }
 
                     var warning = MmdWarning(mesh, element.stringValue, index, mmdOwner);
@@ -225,7 +240,7 @@ namespace S0iRu.MMDFaceFix
 
                 // Targets
                 EditorGUILayout.Space(6);
-                EditorGUILayout.LabelField(new GUIContent("目標（MMD キー 100 での値）",
+                EditorGUILayout.LabelField(new GUIContent("追加するシェイプキー",
                     "MMD キーが 100 のとき、これらのキーがこの値になった見た目にします。途中の値では割合に応じて近づきます。"),
                     EditorStyles.boldLabel);
 
@@ -235,7 +250,7 @@ namespace S0iRu.MMDFaceFix
                     {
                         GUILayout.Space(SmallButtonWidth + 4f);
                         EditorGUILayout.LabelField("シェイプキー", EditorStyles.miniLabel);
-                        GUILayout.Label("目標値", EditorStyles.miniLabel, GUILayout.Width(150f));
+                        GUILayout.Label("値", EditorStyles.miniLabel, GUILayout.Width(150f));
                         GUILayout.Label(new GUIContent("現在値", "対象レンダラーの今の値（補正の基準）"), EditorStyles.miniLabel,
                             GUILayout.Width(ValueWidth));
                     }
@@ -298,6 +313,30 @@ namespace S0iRu.MMDFaceFix
             }
 
             return action;
+        }
+
+        private const float TrySliderWidth = 130f;
+
+        /// <summary>
+        /// A slider that temporarily moves the MMD blend shape on the renderer, so the corrected face shows in the
+        /// Scene view. The value is restored by <see cref="TryWeights"/>.
+        /// </summary>
+        private static void DrawTrySlider(SkinnedMeshRenderer renderer, Mesh mesh, string shapeName)
+        {
+            var index = renderer != null && mesh != null && !string.IsNullOrEmpty(shapeName)
+                ? mesh.GetBlendShapeIndex(shapeName)
+                : -1;
+
+            if (index < 0)
+            {
+                GUILayout.Space(TrySliderWidth + 4f);
+                return;
+            }
+
+            EditorGUI.BeginChangeCheck();
+            var value = EditorGUILayout.Slider(
+                GUIContent.none, renderer.GetBlendShapeWeight(index), 0f, 100f, GUILayout.Width(TrySliderWidth));
+            if (EditorGUI.EndChangeCheck()) TryWeights.Set(renderer, index, value);
         }
 
         private static void DrawCurrentValue(SkinnedMeshRenderer renderer, Mesh mesh, string shapeName)
@@ -453,8 +492,12 @@ namespace S0iRu.MMDFaceFix
                 entries.Add((name, curve != null ? curve.Evaluate(0f) : 0f));
             }
 
-            var message = $"「{clip.name}」から {entries.Count} 個のシェイプキーを取り込みます。\n" +
-                          $"今の目標リスト（{targets.arraySize} 行）は置き換えられます。\n\nよろしいですか？" + note;
+            var message = $"「{clip.name}」から {entries.Count} 個のシェイプキーを取り込みます。\n";
+            if (targets.arraySize > 0)
+            {
+                message += $"今の追加するシェイプキー（{targets.arraySize} 行）は消えて、アニメーションの内容に置き換わります。（Ctrl+Z で元に戻せます）\n";
+            }
+            message += "\nよろしいですか？" + note;
 
             if (EditorUtility.DisplayDialog("アニメーションから取り込み", message, "取り込む", "キャンセル"))
             {
