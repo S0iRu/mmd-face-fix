@@ -180,7 +180,9 @@ namespace S0iRu.MMDFaceFix
 
                 // MMD blend shapes
                 EditorGUILayout.Space(2);
-                EditorGUILayout.LabelField("MMD シェイプキー（このキーが 100 のときに補正）", EditorStyles.boldLabel);
+                EditorGUILayout.LabelField(new GUIContent("MMD シェイプキー（ここに補正を足す）",
+                    "これらのキーに補正を足します。補正はキーの値に比例してかかります（50 なら半分、100 で目標どおり）。"),
+                    EditorStyles.boldLabel);
 
                 int? removeMmd = null;
                 for (var j = 0; j < mmdShapes.arraySize; j++)
@@ -188,9 +190,10 @@ namespace S0iRu.MMDFaceFix
                     var element = mmdShapes.GetArrayElementAtIndex(j);
                     using (new EditorGUILayout.HorizontalScope())
                     {
-                        element.stringValue = EditorGUILayout.TextField(element.stringValue);
-                        DrawCurrentValue(renderer, mesh, element.stringValue);
                         if (GUILayout.Button(new GUIContent("×", "削除"), GUILayout.Width(SmallButtonWidth))) removeMmd = j;
+                        element.stringValue = EditorGUILayout.TextField(element.stringValue);
+                        DrawSide(renderer, mesh, element.stringValue);
+                        DrawCurrentValue(renderer, mesh, element.stringValue);
                     }
 
                     var warning = MmdWarning(mesh, element.stringValue, index, mmdOwner);
@@ -209,7 +212,9 @@ namespace S0iRu.MMDFaceFix
                     {
                         foreach (var preset in MMDShapeNames.Presets)
                         {
-                            if (GUILayout.Button(new GUIContent(preset.Label, string.Join(" / ", preset.Names)),
+                            var label = preset.Label;
+                            if (preset.ShowSide) label += SideLabel(renderer, mesh, preset.Names);
+                            if (GUILayout.Button(new GUIContent(label, string.Join(" / ", preset.Names)),
                                     EditorStyles.miniButton))
                             {
                                 AddPreset(mmdShapes, preset, shapeNames);
@@ -220,17 +225,19 @@ namespace S0iRu.MMDFaceFix
 
                 // Targets
                 EditorGUILayout.Space(6);
-                EditorGUILayout.LabelField("目標（MMD キーが 100 のときの見た目）", EditorStyles.boldLabel);
+                EditorGUILayout.LabelField(new GUIContent("目標（MMD キー 100 での値）",
+                    "MMD キーが 100 のとき、これらのキーがこの値になった見た目にします。途中の値では割合に応じて近づきます。"),
+                    EditorStyles.boldLabel);
 
                 if (targets.arraySize > 0)
                 {
                     using (new EditorGUILayout.HorizontalScope())
                     {
+                        GUILayout.Space(SmallButtonWidth + 4f);
                         EditorGUILayout.LabelField("シェイプキー", EditorStyles.miniLabel);
                         GUILayout.Label("目標値", EditorStyles.miniLabel, GUILayout.Width(150f));
                         GUILayout.Label(new GUIContent("現在値", "対象レンダラーの今の値（補正の基準）"), EditorStyles.miniLabel,
                             GUILayout.Width(ValueWidth));
-                        GUILayout.Space(SmallButtonWidth + 4f);
                     }
                 }
 
@@ -247,6 +254,7 @@ namespace S0iRu.MMDFaceFix
 
                     using (new EditorGUILayout.HorizontalScope())
                     {
+                        if (GUILayout.Button(new GUIContent("×", "削除"), GUILayout.Width(SmallButtonWidth))) removeTarget = j;
                         targetName.stringValue = EditorGUILayout.TextField(targetName.stringValue);
 
                         var namePath = targetName.propertyPath;
@@ -258,8 +266,6 @@ namespace S0iRu.MMDFaceFix
                         if (EditorGUI.EndChangeCheck()) targetValue.floatValue = value;
 
                         DrawCurrentValue(renderer, mesh, targetName.stringValue);
-
-                        if (GUILayout.Button(new GUIContent("×", "削除"), GUILayout.Width(SmallButtonWidth))) removeTarget = j;
                     }
 
                     var warning = TargetWarning(mesh, targetName.stringValue, mmdNames, seenTargets);
@@ -285,7 +291,7 @@ namespace S0iRu.MMDFaceFix
                     {
                         if (GUILayout.Button("取り込む", GUILayout.Width(70f)))
                         {
-                            ImportClip(targets, importClip.objectReferenceValue as AnimationClip, renderer);
+                            ImportClip(targets, importClip, renderer);
                         }
                     }
                 }
@@ -304,6 +310,45 @@ namespace S0iRu.MMDFaceFix
             }
 
             GUILayout.Label(text, EditorStyles.miniLabel, GUILayout.Width(ValueWidth));
+        }
+
+        private static GUIStyle _sideStyle;
+
+        private static GUIStyle SideStyle
+        {
+            get
+            {
+                if (_sideStyle != null) return _sideStyle;
+                _sideStyle = new GUIStyle(EditorStyles.miniLabel);
+                _sideStyle.normal.textColor = EditorGUIUtility.isProSkin ? new Color(0.6f, 0.6f, 0.6f) : new Color(0.45f, 0.45f, 0.45f);
+                return _sideStyle;
+            }
+        }
+
+        /// <summary>Which side of the model the blend shape moves, in faint text after the name.</summary>
+        private void DrawSide(SkinnedMeshRenderer renderer, Mesh mesh, string shapeName)
+        {
+            if (renderer == null || mesh == null || string.IsNullOrEmpty(shapeName)) return;
+
+            var index = mesh.GetBlendShapeIndex(shapeName);
+            if (index < 0) return;
+
+            var text = ShapeSide.Label(ShapeSide.Get(renderer, AvatarRoot((MMDFaceFix)target), index));
+            if (text.Length > 0) GUILayout.Label(text, SideStyle, GUILayout.ExpandWidth(false));
+        }
+
+        /// <summary>The side moved by the first name of <paramref name="names"/> found on the mesh.</summary>
+        private string SideLabel(SkinnedMeshRenderer renderer, Mesh mesh, string[] names)
+        {
+            if (renderer == null || mesh == null) return "";
+
+            foreach (var name in names)
+            {
+                var index = mesh.GetBlendShapeIndex(name);
+                if (index >= 0) return ShapeSide.Label(ShapeSide.Get(renderer, AvatarRoot((MMDFaceFix)target), index));
+            }
+
+            return "";
         }
 
         private static string MmdWarning(Mesh mesh, string name, int ruleIndex, Dictionary<string, int> mmdOwner)
@@ -363,8 +408,9 @@ namespace S0iRu.MMDFaceFix
             }
         }
 
-        private void ImportClip(SerializedProperty targets, AnimationClip clip, SkinnedMeshRenderer renderer)
+        private void ImportClip(SerializedProperty targets, SerializedProperty importClip, SkinnedMeshRenderer renderer)
         {
+            var clip = importClip.objectReferenceValue as AnimationClip;
             if (clip == null) return;
 
             var bindings = AnimationUtility.GetCurveBindings(clip)
@@ -419,6 +465,9 @@ namespace S0iRu.MMDFaceFix
                     element.FindPropertyRelative(nameof(ShapeTarget.name)).stringValue = entries[i].name;
                     element.FindPropertyRelative(nameof(ShapeTarget.value)).floatValue = entries[i].value;
                 }
+
+                // The values are copied; the clip is no longer needed.
+                importClip.objectReferenceValue = null;
             }
 
             serializedObject.ApplyModifiedProperties();

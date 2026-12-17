@@ -11,7 +11,7 @@ namespace S0iRu.MMDFaceFix
     /// The correction is baked into a copy of the mesh at build time.
     /// </summary>
     [DisallowMultipleComponent]
-    [AddComponentMenu("S0iRu/MMD Face Fix")]
+    [AddComponentMenu("S0iRu/MMD Face Fix (S0iRu)")]
     public class MMDFaceFix : MonoBehaviour, IEditorOnly
     {
         public SkinnedMeshRenderer targetRenderer;
