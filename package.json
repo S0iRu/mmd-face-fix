@@ -1,0 +1,19 @@
+{
+  "name": "com.s0iru.mmd-face-fix",
+  "version": "0.0.0-beta.1",
+  "displayName": "MMD Face Fix",
+  "description": "MMD ワールドでまばたき等の MMD シェイプキーが入ったとき、目まわりなどのシェイプキーを指定した値に合わせるよう、ビルド時にメッシュを補正します（NDMF）。",
+  "unity": "2022.3",
+  "author": {
+    "name": "S0iRu",
+    "url": "https://github.com/S0iRu"
+  },
+  "vpmDependencies": {
+    "com.vrchat.avatars": ">=3.5.0",
+    "nadena.dev.ndmf": ">=1.15.0 <2.0.0-a"
+  },
+  "legacyFolders": {},
+  "legacyFiles": {},
+  "url": "https://github.com/S0iRu/mmd-face-fix",
+  "changelogUrl": "https://github.com/S0iRu/mmd-face-fix/blob/main/CHANGELOG.md"
+}
