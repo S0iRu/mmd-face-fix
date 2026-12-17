@@ -20,13 +20,6 @@ https://s0iru.github.io/vpm-repos/index.json
 
 追加ページ: https://s0iru.github.io/vpm-repos/
 
-### ベータ版について
-
-今はベータ版（`0.0.0-beta.N`）のみ公開しています。ベータ版は、そのままでは一覧に表示されません。
-
-- VCC：Settings → Packages の「Show Pre-Release Packages」をオンにする。
-- ALCOM：プロジェクトの管理画面で、プレリリース版を表示する設定をオンにする。
-
 依存パッケージ：VRChat SDK Avatars 3.5.0 以上、NDMF 1.15.0 以上。
 
 ## 使い方
