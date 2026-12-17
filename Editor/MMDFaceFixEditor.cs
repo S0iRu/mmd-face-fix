@@ -42,8 +42,64 @@ namespace S0iRu.MMDFaceFix
 
         private void OnDisable()
         {
-            // Leaving the inspector (selecting something else) ends the try.
-            TryWeights.RestoreAll();
+            // Leaving the inspector (selecting something else) ends the preview.
+            TryWeights.End();
+        }
+
+        private bool _isPreviewing;
+
+        private static GUIStyle _previewTitleStyle;
+
+        private static GUIStyle PreviewTitleStyle
+        {
+            get
+            {
+                if (_previewTitleStyle != null) return _previewTitleStyle;
+                _previewTitleStyle = new GUIStyle(EditorStyles.boldLabel) { fontSize = 13 };
+                _previewTitleStyle.normal.textColor = EditorGUIUtility.isProSkin
+                    ? new Color(1f, 0.7f, 0.25f)
+                    : new Color(0.75f, 0.35f, 0f);
+                return _previewTitleStyle;
+            }
+        }
+
+        private void DrawPreviewControls(SkinnedMeshRenderer renderer, Mesh mesh)
+        {
+            var component = (MMDFaceFix)target;
+            EditorGUILayout.Space(4);
+
+            if (!_isPreviewing)
+            {
+                using (new EditorGUI.DisabledScope(renderer == null || mesh == null))
+                {
+                    if (GUILayout.Button("▶ プレビュー（MMD キーを動かして試す）", GUILayout.Height(28f)))
+                    {
+                        TryWeights.Begin(component);
+                        _isPreviewing = true;
+                    }
+                }
+                return;
+            }
+
+            var background = GUI.backgroundColor;
+            GUI.backgroundColor = EditorGUIUtility.isProSkin ? new Color(1f, 0.6f, 0.2f) : new Color(1f, 0.8f, 0.5f);
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                GUI.backgroundColor = background;
+
+                GUILayout.Label("● プレビュー中", PreviewTitleStyle);
+                var rendererName = renderer != null ? renderer.name : "対象のレンダラー";
+                GUILayout.Label(
+                    $"{rendererName} の MMD シェイプキーを、下の「試す」スライダーで一時的に変えられます。NDMF プレビューが有効なら、シーンビューに補正込みの見た目が出ます。\n" +
+                    "終了するか、別のオブジェクトを選ぶと元の値に戻ります（試した値は保存されません）。",
+                    EditorStyles.wordWrappedLabel);
+
+                if (GUILayout.Button("■ 終了して元に戻す", GUILayout.Height(28f)))
+                {
+                    TryWeights.End();
+                    _isPreviewing = false;
+                }
+            }
         }
 
         public override void OnInspectorGUI()
@@ -70,21 +126,15 @@ namespace S0iRu.MMDFaceFix
                 EditorGUILayout.HelpBox("対象のレンダラーにメッシュがありません。", MessageType.Warning);
             }
 
-            if (TryWeights.IsActive)
-            {
-                using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox))
-                {
-                    GUILayout.Label("MMD シェイプキーを試し中（選択を外すと元に戻ります）", EditorStyles.wordWrappedMiniLabel);
-                    if (GUILayout.Button("試した値を元に戻す", GUILayout.Width(130f))) TryWeights.RestoreAll();
-                }
-            }
-
             if (serializedObject.isEditingMultipleObjects)
             {
                 EditorGUILayout.HelpBox("ルールの編集は 1 つずつ選択して行ってください。", MessageType.Info);
                 serializedObject.ApplyModifiedProperties();
                 return;
             }
+
+            _isPreviewing = TryWeights.IsPreviewing((MMDFaceFix)target);
+            DrawPreviewControls(renderer, mesh);
 
             var shapeNames = mesh != null
                 ? Enumerable.Range(0, mesh.blendShapeCount).Select(mesh.GetBlendShapeName).ToArray()
@@ -195,9 +245,17 @@ namespace S0iRu.MMDFaceFix
 
                 // MMD blend shapes
                 EditorGUILayout.Space(2);
-                EditorGUILayout.LabelField(new GUIContent("MMD シェイプキー",
-                    "これらのキーに補正を足します。補正はキーの値に比例してかかります（50 なら半分、100 で目標どおり）。\n右のスライダーで一時的に動かして、シーンビューで試せます。"),
-                    EditorStyles.boldLabel);
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    EditorGUILayout.LabelField(new GUIContent("MMD シェイプキー",
+                        "これらのキーに補正を足します。補正はキーの値に比例してかかります（50 なら半分、100 で目標どおり）。\n上の「プレビュー」を押すと、各行のスライダーで一時的に動かして試せます。"),
+                        EditorStyles.boldLabel);
+                    if (_isPreviewing && mmdShapes.arraySize > 0)
+                    {
+                        GUILayout.Label(new GUIContent("試す", "一時的に動かして見た目を確かめます（保存されません）"),
+                            PreviewTitleStyle, GUILayout.Width(TrySliderWidth));
+                    }
+                }
 
                 int? removeMmd = null;
                 for (var j = 0; j < mmdShapes.arraySize; j++)
@@ -208,7 +266,8 @@ namespace S0iRu.MMDFaceFix
                         if (GUILayout.Button(new GUIContent("×", "削除"), GUILayout.Width(SmallButtonWidth))) removeMmd = j;
                         element.stringValue = EditorGUILayout.TextField(element.stringValue);
                         DrawSide(renderer, mesh, element.stringValue);
-                        DrawTrySlider(renderer, mesh, element.stringValue);
+                        if (_isPreviewing) DrawTrySlider(renderer, mesh, element.stringValue);
+                        else DrawCurrentValue(renderer, mesh, element.stringValue);
                     }
 
                     var warning = MmdWarning(mesh, element.stringValue, index, mmdOwner);

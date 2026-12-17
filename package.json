@@ -1,6 +1,6 @@
 {
   "name": "com.s0iru.mmd-face-fix",
-  "version": "0.0.0-beta.3",
+  "version": "0.0.0-beta.4",
   "displayName": "MMD Face Fix",
   "description": "MMD ワールドでまばたき等の MMD シェイプキーが入ったとき、目まわりなどのシェイプキーを指定した値に合わせるよう、ビルド時にメッシュを補正します（NDMF）。",
   "unity": "2022.3",
